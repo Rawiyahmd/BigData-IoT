@@ -3,9 +3,9 @@
 ## Étudiant 1 : Sources de données et ingestion Kafka
 
 ### Objectif
-Simuler la surveillance des constantes vitales
-de patients en temps réel et préparer leur
-transmission vers Apache Kafka.
+Développer une chaîne d'ingestion de données médicales pour le projet MediPulse, en utilisant des données synthétiques pour les tests et des mesures historiques issues de capteurs médicaux réels.
+
+Les données enregistrées sont rejouées progressivement afin de reproduire un flux de surveillance. Leur transmission vers Apache Kafka et l'intégration de capteurs physiques en direct constituent les prochaines étapes du projet.
 
 ### Données simulées
 - 5 patients fictifs
