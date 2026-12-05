@@ -1,100 +1,201 @@
-from pyspark.sql import SparkSession  # type: ignore[reportMissingImports]
-from pyspark.sql.functions import (  # type: ignore[reportMissingImports]
+
+import json
+from pyspark.sql import SparkSession
+from pyspark.sql.functions import (
     col,
     avg,
-    max,
-    min,
+    min as spark_min,
+    max as spark_max,
     count,
+    countDistinct,
     to_timestamp
 )
-from pyspark.sql.types import (
-    StructType,
-    StructField,
-    StringType,
-    DoubleType
-)
-SENSOR_SCHEMA = StructType([
-    StructField("record_id", StringType(), False),
-    StructField("sensor_id", StringType(), False),
-    StructField("temperature", DoubleType(), True),
-    StructField("humidity", DoubleType(), True),
-    StructField("location", StringType(), True),
-    StructField("event_time", StringType(), True)
-])
+
+
+# --------------------------------------------------
+# 1. Configuration
+# --------------------------------------------------
+
+SILVER_PATH = "s3a://silver/medical_sensor_silver/patient_id=*/"
+GOLD_PATH = "/opt/project/data/gold/medical_metrics"
+
+
+# --------------------------------------------------
+# 2. Spark Session
+# --------------------------------------------------
 
 def create_spark_session():
-    spark = (
+    with open("/opt/project/credentials.json") as f:
+        credentials = json.load(f)
+
+    return (
         SparkSession.builder
-        .appName("MediPulse-Sensor-Processing")
-        .master("local[*]")
+        .appName("MediPulse-Medical-Processing")
+        .config("spark.hadoop.fs.s3a.endpoint", credentials["url"])
+        .config("spark.hadoop.fs.s3a.access.key", credentials["accessKey"])
+        .config("spark.hadoop.fs.s3a.secret.key", credentials["secretKey"])
+        .config("spark.hadoop.fs.s3a.path.style.access", "true")
+        .config("spark.hadoop.fs.s3a.connection.ssl.enabled", "false")
+        .config(
+            "spark.hadoop.fs.s3a.aws.credentials.provider",
+            "org.apache.hadoop.fs.s3a.SimpleAWSCredentialsProvider"
+        )
         .getOrCreate()
     )
 
-    return spark
 
-def load_sensor_data(spark, file_path):
-    df = (
-        spark.read
-        .schema(SENSOR_SCHEMA)
-        .json(file_path)
-    )
+# --------------------------------------------------
+# 3. Read Medical Silver Hudi Dataset
+# --------------------------------------------------
 
-    return df
+def load_medical_data(spark, input_path):
+    return spark.read.parquet(input_path)
 
-def clean_sensor_data(df):
-    clean_df = df.dropna(
-        subset=[
-            "record_id",
-            "sensor_id",
-            "temperature",
-            "humidity",
-            "location",
-            "event_time"
-        ]
+
+# --------------------------------------------------
+# 4. Data Cleaning and Transformation
+# --------------------------------------------------
+
+def clean_medical_data(df):
+    required_columns = [
+        "record_id",
+        "patient_id",
+        "heart_rate",
+        "pulse_rate",
+        "respiratory_rate",
+        "spo2",
+        "event_time"
+    ]
+
+    missing_columns = [
+        name for name in required_columns
+        if name not in df.columns
+    ]
+
+    if missing_columns:
+        raise ValueError(
+            f"Missing required columns: {missing_columns}"
+        )
+
+    clean_df = (
+        df
+        .withColumn("heart_rate", col("heart_rate").cast("double"))
+        .withColumn("pulse_rate", col("pulse_rate").cast("double"))
+        .withColumn(
+            "respiratory_rate",
+            col("respiratory_rate").cast("double")
+        )
+        .withColumn("spo2", col("spo2").cast("double"))
+        .withColumn("event_time", to_timestamp(col("event_time")))
+        .dropna(
+            subset=[
+                "record_id",
+                "patient_id",
+                "heart_rate",
+                "pulse_rate",
+                "respiratory_rate",
+                "spo2",
+                "event_time"
+            ]
+        )
+        .dropDuplicates(["record_id"])
     )
 
     return clean_df
 
-def transform_event_time(df):
-    transformed_df = df.withColumn(
-        "event_time",
-        to_timestamp(col("event_time"))
-    )
 
-    return transformed_df
+# --------------------------------------------------
+# 5. Data Inspection
+# --------------------------------------------------
+
+def inspect_data(df):
+    print("\n========== MEDICAL DATA SCHEMA ==========")
+    df.printSchema()
+
+    print("\n========== FIRST 10 RECORDS ==========")
+    df.show(10, truncate=False)
+
+    print("\n========== DATA QUALITY ==========")
+    print(f"Total records: {df.count()}")
+    print(f"Distinct patients: {df.select('patient_id').distinct().count()}")
+    print(f"Distinct records: {df.select('record_id').distinct().count()}")
+
+
+# --------------------------------------------------
+# 6. Global Medical Metrics
+# --------------------------------------------------
 
 def calculate_global_metrics(df):
-    metrics = df.agg(
-        avg("temperature").alias("avg_temperature"),
-        max("temperature").alias("max_temperature"),
-        min("temperature").alias("min_temperature"),
-        avg("humidity").alias("avg_humidity"),
-        count("*").alias("total_measurements")
+    return df.agg(
+        count("*").alias("total_records"),
+        countDistinct("patient_id").alias("total_patients"),
+        avg("heart_rate").alias("avg_heart_rate"),
+        avg("pulse_rate").alias("avg_pulse_rate"),
+        avg("respiratory_rate").alias("avg_respiratory_rate"),
+        avg("spo2").alias("avg_spo2")
     )
 
-    return metrics
 
-def calculate_sensor_metrics(df):
-    metrics = df.groupBy("sensor_id").agg(
-        avg("temperature").alias("avg_temperature"),
-        max("temperature").alias("max_temperature"),
-        min("temperature").alias("min_temperature"),
-        avg("humidity").alias("avg_humidity"),
-        count("*").alias("measurements")
+# --------------------------------------------------
+# 7. Medical Metrics by Patient
+# --------------------------------------------------
+
+def calculate_patient_metrics(df):
+    return (
+        df.groupBy("patient_id")
+        .agg(
+            count("*").alias("total_measurements"),
+            avg("heart_rate").alias("avg_heart_rate"),
+            spark_min("heart_rate").alias("min_heart_rate"),
+            spark_max("heart_rate").alias("max_heart_rate"),
+            avg("pulse_rate").alias("avg_pulse_rate"),
+            avg("respiratory_rate").alias("avg_respiratory_rate"),
+            avg("spo2").alias("avg_spo2"),
+            spark_min("spo2").alias("min_spo2"),
+            spark_max("spo2").alias("max_spo2")
+        )
     )
 
-    return metrics
 
-def calculate_location_metrics(df):
-    metrics = df.groupBy("location").agg(
-        avg("temperature").alias("avg_temperature"),
-        max("temperature").alias("max_temperature"),
-        min("temperature").alias("min_temperature"),
-        avg("humidity").alias("avg_humidity"),
-        count("*").alias("measurements")
-    )
+# --------------------------------------------------
+# 8. Spark SQL Analysis
+# --------------------------------------------------
 
-    return metrics
+def run_medical_sql(spark, df):
+    df.createOrReplaceTempView("medical_sensors")
+
+    print("\n========== SQL: PATIENT SUMMARY ==========")
+    spark.sql("""
+        SELECT
+            patient_id,
+            COUNT(*) AS total_measurements,
+            ROUND(AVG(heart_rate), 2) AS avg_heart_rate,
+            ROUND(AVG(pulse_rate), 2) AS avg_pulse_rate,
+            ROUND(AVG(respiratory_rate), 2) AS avg_respiratory_rate,
+            ROUND(AVG(spo2), 2) AS avg_spo2
+        FROM medical_sensors
+        GROUP BY patient_id
+        ORDER BY patient_id
+    """).show(truncate=False)
+
+    print("\n========== SQL: MEDICAL MEASUREMENTS ==========")
+    spark.sql("""
+        SELECT
+            patient_id,
+            event_time,
+            heart_rate,
+            pulse_rate,
+            respiratory_rate,
+            spo2
+        FROM medical_sensors
+        ORDER BY event_time DESC
+        LIMIT 10
+    """).show(truncate=False)
+
+
+# --------------------------------------------------
+# 9. Save Gold Metrics
+# --------------------------------------------------
 
 def save_gold_data(df, output_path):
     (
@@ -103,82 +204,38 @@ def save_gold_data(df, output_path):
         .parquet(output_path)
     )
 
-    print(f"Gold dataset saved: {output_path}")
+    print(f"\nGold metrics saved to: {output_path}")
 
 
-def inspect_data(df):
-    print("===== SENSOR DATA SCHEMA =====")
-    df.printSchema()
-
-    print("===== FIRST 5 RECORDS =====")
-    df.show(5, truncate=False)
-
-    print("===== TOTAL RECORDS =====")
-    print(df.count())
-
+# --------------------------------------------------
+# 10. Main
+# --------------------------------------------------
 
 if __name__ == "__main__":
     spark = create_spark_session()
 
     try:
-        df = load_sensor_data(
-            spark,
-            "sensor_data.jsonl"
-        )
+        print("Reading Medical Silver Hudi dataset...")
 
+        raw_df = load_medical_data(spark, SILVER_PATH)
 
-        clean_df = clean_sensor_data(df)
-        clean_df = transform_event_time(clean_df)
-        clean_df.createOrReplaceTempView("sensors")
-        print("===== SQL: AVERAGE TEMPERATURE BY SENSOR =====")
-        spark.sql("""
-            SELECT
-                sensor_id,
-                AVG(temperature) AS avg_temperature
-            FROM sensors
-            GROUP BY sensor_id
-            ORDER BY sensor_id
-        """).show(truncate=False)
-        print("===== SQL: AVERAGE TEMPERATURE BY LOCATION =====")
-        spark.sql("""
-            SELECT
-                location,
-                AVG(temperature) AS avg_temperature
-            FROM sensors
-            GROUP BY location
-            ORDER BY location
-        """).show(truncate=False)
-        print("===== SQL: HIGH-TEMPERATURE MEASUREMENTS =====")
-        spark.sql("""
-            SELECT *
-            FROM sensors
-            WHERE temperature > 35
-            ORDER BY temperature DESC
-        """).show(truncate=False)
-        inspect_data(clean_df)
-        print("===== GLOBAL METRICS =====")
-        calculate_global_metrics(clean_df).show(truncate=False)
-        sensor_metrics = calculate_sensor_metrics(clean_df)
+        print("Cleaning medical data...")
+        medical_df = clean_medical_data(raw_df)
 
-        print("===== SENSOR METRICS =====")
-        sensor_metrics.show(truncate=False)
+        inspect_data(medical_df)
 
-        save_gold_data(
-            sensor_metrics,
-            "data/gold/sensor_metrics"
-        )
-        
-        location_metrics = calculate_location_metrics(clean_df)
+        run_medical_sql(spark, medical_df)
 
-        print("===== LOCATION METRICS =====")
-        location_metrics.show(truncate=False)
+        print("\n========== GLOBAL METRICS ==========")
+        calculate_global_metrics(medical_df).show(truncate=False)
 
-        save_gold_data(
-            location_metrics,
-            "data/gold/location_metrics"
-        )
+        print("\n========== PATIENT METRICS ==========")
+        patient_metrics = calculate_patient_metrics(medical_df)
+        patient_metrics.show(truncate=False)
 
+        save_gold_data(patient_metrics, GOLD_PATH)
+
+        print("\nMedical Spark processing completed successfully.")
 
     finally:
-        if spark is not None:
-            spark.stop()
+        spark.stop()

@@ -1,7 +1,30 @@
+# Student 3 - Spark
 .vscode/
-__pycache__/
-*.pyc
 .venv/
 data/gold/
 data/streaming/output/
 data/streaming/checkpoint/
+
+# Student 2 - Storage
+.env
+.env.*
+!.env.example
+checkpoints/
+.ipynb_checkpoints/
+
+# Python
+__pycache__/
+*.pyc
+
+# Sensitive credentials
+/credentials.json
+
+# Student 3 - Generated data and local tables
+data/hudi/
+data/mllib/
+data/streaming/medical_checkpoint/
+data/streaming/medical_metrics/
+medical_sensor_silver/
+
+# Local backups
+*.backup
