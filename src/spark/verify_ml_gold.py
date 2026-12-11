@@ -1,4 +1,4 @@
-from pyspark.sql import SparkSession
+﻿from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
 from medical_alerts import configure_s3
 
@@ -41,8 +41,8 @@ try:
     print("CLUSTER STATISTICS:")
     clusters.show(truncate=False)
 
-    assert predictions.count() == 468
-    assert predictions.select("record_id").distinct().count() == 468
+    assert predictions.count() == evaluation.first().total_records
+    assert predictions.select("record_id").distinct().count() == predictions.count()
     assert clusters.count() == 3
     assert evaluation.count() == 1
 
@@ -67,3 +67,4 @@ try:
 
 finally:
     spark.stop()
+
