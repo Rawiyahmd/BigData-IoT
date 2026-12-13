@@ -71,7 +71,6 @@ if args.send:
         acks="all",
         linger_ms=20,
         batch_size=32768,
-        buffer_memory=8388608
     )
 
 print("=" * 60)

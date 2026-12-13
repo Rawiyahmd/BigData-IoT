@@ -67,7 +67,6 @@ not Kafka delivery or Spark processing.
 
 - 10 patients / 1,000 records
 - 50 patients / 10,000 records
-- 100 patients / 100,000 records
 
 ## Integration
 
@@ -76,3 +75,50 @@ Kafka, Spark and Hudi pipeline.
 
 Kafka delivery and end-to-end load testing remain
 to be validated.
+
+## Kafka Scalability Benchmark
+
+Test date: December 13, 2026.
+
+Both tests used isolated Kafka topics with three
+partitions and a replication factor of one.
+
+| Metric | Test 1 | Test 2 |
+|---|---:|---:|
+| Patients | 10 | 50 |
+| Generated records | 1000 | 10000 |
+| Kafka acknowledged records | 1000 | 10000 |
+| Unique JSONL records | 1000 | 10000 |
+| Duplicate JSONL records | 0 | 0 |
+| Missing fields | 0 | 0 |
+| Invalid records | 0 | 0 |
+| Synthetic alerts | 58 | 588 |
+| Duration (seconds) | 3.271 | 8.985 |
+| Throughput (records/s) | 305.72 | 1112.94 |
+| File size (KB) | 257.83 | 2578.35 |
+
+### Kafka Partition Distribution
+
+| Partition | Test 1 | Test 2 |
+|---|---:|---:|
+| Partition 0 | 345 | 3372 |
+| Partition 1 | 341 | 3337 |
+| Partition 2 | 314 | 3291 |
+| Total | 1000 | 10000 |
+
+### Validation Results
+
+- All Kafka messages acknowledged.
+- All local JSONL data quality tests passed.
+- Balanced distribution across Kafka partitions.
+- Dedicated load-test topics used.
+- Final scalability target: 50 patients and 10000 records.
+
+### Limitations
+
+These benchmarks measure data generation and Kafka
+delivery, not end-to-end Lakehouse performance.
+
+Spark and Hudi ingestion benchmarks remain pending.
+Synthetic alerts are for academic simulation only.
+
