@@ -1,0 +1,14 @@
+Transcription de la capture validation.png du 13 décembre 2026
+Topic: medical_sensors_mqtt_test
+Reference file: simulation_352e4df8404b4d1aaac6468928b9fcb7.jsonl
+Partitions: 3
+Total topic messages: 20
+Expected records: 20
+Matching Kafka records: 20
+Unique records: 20
+Missing records: 0
+Duplicate records: 0
+Invalid records: 0
+Modified records: 0
+Distinct patients: 5
+MQTT TO KAFKA VALIDATION PASSED
