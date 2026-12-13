@@ -1,1 +1,2 @@
-kafka-python==3.0.13paho-mqtt==2.2.0
+kafka-python==3.0.13
+paho-mqtt==2.2.0
