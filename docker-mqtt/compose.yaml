@@ -1,0 +1,41 @@
+services:
+  mqtt-lab:
+    image: eclipse-mosquitto:2
+    networks: [mqtt-private]
+    volumes:
+      - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+    healthcheck:
+      test: ["CMD", "mosquitto_pub", "-h", "127.0.0.1", "-t", "health", "-m", "ok"]
+      interval: 3s
+      timeout: 2s
+      retries: 10
+  mqtt-bridge:
+    build: .
+    command: ["bridge"]
+    networks: [mqtt-private, default]
+    environment:
+      MQTT_HOST: mqtt-lab
+      FORWARD: "no"
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      KAFKA_TOPIC: medipulse_docker_demo
+    depends_on:
+      mqtt-lab:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "from pathlib import Path; import sys; sys.exit(not Path('/tmp/ready').exists())"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  mqtt-publisher:
+    build: .
+    command: ["publish"]
+    networks: [mqtt-private]
+    environment:
+      MQTT_HOST: mqtt-lab
+    depends_on:
+      mqtt-bridge:
+        condition: service_healthy
+networks:
+  mqtt-private:
+    internal: true
+  default: {}
