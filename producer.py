@@ -1,11 +1,19 @@
 import json
+import importlib
 import os
-from kafka import KafkaProducer
 
 DRY_RUN = True
 TOPIC = "iot_sensors"
 
 if not DRY_RUN:
+    try:
+        KafkaProducer = importlib.import_module("kafka").KafkaProducer
+    except ImportError as exc:
+        raise ImportError(
+            "Kafka support is missing. Install it with: "
+            "python -m pip install kafka-python"
+        ) from exc
+
     producer = KafkaProducer(
         bootstrap_servers=os.getenv(
             "KAFKA_BOOTSTRAP_SERVERS", "localhost:9092"

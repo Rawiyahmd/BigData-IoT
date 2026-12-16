@@ -1,0 +1,41 @@
+
+from pyspark.sql import SparkSession
+from pyspark.sql.functions import col
+
+spark = SparkSession.builder.appName("MediPulseECGSplitValidation").getOrCreate()
+
+data_path = "/app/datasets/processed/mitbih_features.csv"
+split_path = "/app/datasets/processed/medipulse_subject_split.csv"
+
+ecg = (
+    spark.read
+    .option("header", True)
+    .option("inferSchema", True)
+    .csv(data_path)
+)
+
+manifest = (
+    spark.read
+    .option("header", True)
+    .option("inferSchema", False)
+    .csv(split_path)
+)
+
+# Join using subject_group
+df = ecg.join(manifest, on="subject_group", how="left")
+
+print("=== TOTAL ECG RECORDS ===")
+print(df.count())
+
+print("=== SPLIT DISTRIBUTION ===")
+df.groupBy("split").count().show()
+
+print("=== UNMATCHED RECORDS ===")
+print(df.filter(col("split").isNull()).count())
+
+print("=== RECORDS BY SPLIT AND SYMBOL ===")
+df.groupBy("split", "beat_symbol").count().orderBy(
+    "split", "beat_symbol"
+).show(50, truncate=False)
+
+spark.stop()
