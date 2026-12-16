@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict a9nRJ69fM8Id6v8zOHJDeKegLi1hTwNVgzlzThmxmuBvXPJHyF7y2VgP3xOTeie
+\restrict nud5usHxmJhobqZTDHICYgWpYAtLn9MnUpnEpcph3UmKdhZIMLtVdUP5RJBfD61
 
 -- Dumped from database version 16.16 (Debian 16.16-1.pgdg13+1)
 -- Dumped by pg_dump version 16.16 (Debian 16.16-1.pgdg13+1)
@@ -53,6 +53,54 @@ CREATE TABLE public.medical_alerts (
     alert_type text NOT NULL,
     alert_timestamp timestamp with time zone NOT NULL,
     alert_context text
+);
+
+
+--
+-- Name: medical_ecg_confusion_matrix; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.medical_ecg_confusion_matrix (
+    actual_label text NOT NULL,
+    predicted_label text NOT NULL,
+    count bigint
+);
+
+
+--
+-- Name: medical_ecg_evaluation; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.medical_ecg_evaluation (
+    model_name text NOT NULL,
+    accuracy double precision,
+    "precision" double precision,
+    recall double precision,
+    f1_score double precision,
+    test_count bigint,
+    normal_precision double precision,
+    normal_recall double precision,
+    normal_f1 double precision,
+    abnormal_precision double precision,
+    abnormal_recall double precision,
+    abnormal_f1 double precision
+);
+
+
+--
+-- Name: medical_ecg_predictions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.medical_ecg_predictions (
+    record_key text NOT NULL,
+    record_id integer,
+    subject_group text,
+    sample_index integer,
+    lead text,
+    beat_symbol text,
+    label double precision,
+    prediction double precision,
+    probability jsonb
 );
 
 
@@ -160,6 +208,30 @@ ALTER TABLE ONLY public.medical_alerts
 
 
 --
+-- Name: medical_ecg_confusion_matrix medical_ecg_confusion_matrix_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.medical_ecg_confusion_matrix
+    ADD CONSTRAINT medical_ecg_confusion_matrix_pkey PRIMARY KEY (actual_label, predicted_label);
+
+
+--
+-- Name: medical_ecg_evaluation medical_ecg_evaluation_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.medical_ecg_evaluation
+    ADD CONSTRAINT medical_ecg_evaluation_pkey PRIMARY KEY (model_name);
+
+
+--
+-- Name: medical_ecg_predictions medical_ecg_predictions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.medical_ecg_predictions
+    ADD CONSTRAINT medical_ecg_predictions_pkey PRIMARY KEY (record_key);
+
+
+--
 -- Name: medical_ml_cluster_stats medical_ml_cluster_stats_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -219,5 +291,5 @@ ALTER TABLE ONLY public.ml_predictions
 -- PostgreSQL database dump complete
 --
 
-\unrestrict a9nRJ69fM8Id6v8zOHJDeKegLi1hTwNVgzlzThmxmuBvXPJHyF7y2VgP3xOTeie
+\unrestrict nud5usHxmJhobqZTDHICYgWpYAtLn9MnUpnEpcph3UmKdhZIMLtVdUP5RJBfD61
 
